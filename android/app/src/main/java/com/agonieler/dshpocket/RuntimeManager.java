@@ -89,7 +89,7 @@ public final class RuntimeManager {
 
         File archive = rootfsArchive(context);
         if (!archive.isFile() || archive.length() == 0) {
-            copyAsset(context, "rootfs.tar.gz", archive, listener);
+            copyAsset(context, "rootfs.bin", archive, listener);
         }
         listener.onProgress(35, "正在解压 Linux 运行环境…");
         extractArchive(archive, root, listener);

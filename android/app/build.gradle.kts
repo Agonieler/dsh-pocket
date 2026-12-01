@@ -61,7 +61,9 @@ android {
     }
 
     androidResources {
-        noCompress.add("tar.gz")
+        // AAPT2 special-cases *.gz and decompresses it; use an opaque suffix
+        // so the 120 MB compressed rootfs is stored byte-for-byte.
+        noCompress.add("bin")
     }
 
     lint {
