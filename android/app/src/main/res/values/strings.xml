@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DSH Pocket</string>
+    <string name="channel_name">DSH 运行时</string>
+    <string name="channel_description">保持手机上的 DeepSeek Harness 运行</string>
+    <string name="notification_title">DSH Pocket</string>
+    <string name="notification_preparing">正在准备运行环境…</string>
+    <string name="notification_running">DSH Pocket 正在运行</string>
+    <string name="notification_stopped">DSH Pocket 已停止</string>
+</resources>

@@ -1,0 +1,2 @@
+-dontwarn org.apache.commons.compress.**
+-keep class com.agonieler.dshpocket.** { *; }
