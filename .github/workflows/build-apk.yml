@@ -93,6 +93,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Reset rolling release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete latest-build --yes --cleanup-tag || true
+
       - name: Publish rolling build
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
