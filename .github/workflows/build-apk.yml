@@ -75,7 +75,10 @@ jobs:
 
       - name: Prepare APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk dsh-pocket-arm64.apk
+          set -eux
+          apk="$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          test -n "$apk"
+          cp "$apk" dsh-pocket-arm64.apk
           sha256sum dsh-pocket-arm64.apk > dsh-pocket-arm64.apk.sha256
           ls -lh dsh-pocket-arm64.apk
           cat dsh-pocket-arm64.apk.sha256
@@ -105,7 +108,7 @@ jobs:
             ## DSH Pocket · 自动构建
 
             - 架构：`arm64-v8a`
-            - 系统：Android 10（API 29）及以上
+            - 系统：Android 9（API 28）及以上
             - 首次启动会解压运行环境，然后在控制台里安装 DSH（需要联网）
             - DSH 版本独立于 APK，可在控制台内更新/回滚
 
@@ -123,7 +126,7 @@ jobs:
             ## DSH Pocket ${{ github.ref_name }}
 
             - 架构：`arm64-v8a`
-            - 系统：Android 10（API 29）及以上
+            - 系统：Android 9（API 28）及以上
             - 首次启动解压运行环境后，在控制台安装 DSH
             - DSH 版本独立升级，不需要重装 APK
 
@@ -139,7 +142,8 @@ jobs:
             echo
             echo '```'
             echo "--- rootfs.log ---"
-            tail -n 100 rootfs.log 2>/dev/null || echo "rootfs.log not created"
+            head -n 40 rootfs.log 2>/dev/null || echo "rootfs.log not created"
+            tail -n 80 rootfs.log 2>/dev/null || true
             echo "--- build.log ---"
             tail -n 100 build.log 2>/dev/null || echo "build.log not created"
             echo '```'

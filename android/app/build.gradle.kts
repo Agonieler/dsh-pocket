@@ -2,7 +2,7 @@ plugins {
     id("com.android.application")
 }
 
-val releaseKeystore = rootProject.file("keystore/dsh-pocket.jks")
+val releaseKeystore = rootProject.file("keystore/dsh-pocket.p12")
 
 android {
     namespace = "com.agonieler.dshpocket"
@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.agonieler.dshpocket"
-        minSdk = 29
+        minSdk = 28
         // targetSdk 28 is intentional: it keeps exec() from the app data
         // directory available, which proot needs to run the guest binaries.
         // This app is side-loaded, not distributed through Google Play.
