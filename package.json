@@ -1,0 +1,18 @@
+{
+  "name": "dsh-pocket",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness, pocket-sized: a phone-local DSH runtime with one-command engine updates.",
+  "bin": {
+    "dsh-mobile": "./bin/dsh-mobile.mjs"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "start": "node bin/dsh-mobile.mjs up"
+  },
+  "license": "MIT"
+}

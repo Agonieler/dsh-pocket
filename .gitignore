@@ -1,0 +1,9 @@
+node_modules/
+.dsh-pocket/
+*.log
+.DS_Store
+coverage/
+tmp/
+android/keystore/*.jks
+android/app/src/main/assets/rootfs.tar.gz
+android/app/src/main/jniLibs/**/*.so
