@@ -1,0 +1,143 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Register arm64 binfmt
+        uses: docker/setup-qemu-action@v3
+
+      - name: Cache rootfs
+        uses: actions/cache@v4
+        with:
+          path: rootfs-cache
+          key: rootfs-24.04.5-node24.22.1-${{ hashFiles('scripts/build-rootfs.sh') }}
+
+      - name: Fetch PRoot binaries
+        run: bash scripts/fetch-proot.sh
+
+      - name: Build Ubuntu rootfs
+        run: bash scripts/build-rootfs.sh android/app/src/main/assets/rootfs.tar.gz
+
+      - name: Assemble signing keystore
+        run: |
+          openssl pkcs12 -export \
+            -inkey android/keystore/dsh-pocket-key.pem \
+            -in android/keystore/dsh-pocket-cert.pem \
+            -out android/keystore/dsh-pocket.p12 \
+            -name dsh-pocket \
+            -passout pass:dsh-pocket
+
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          cd android
+          gradle :app:assembleRelease --no-daemon --stacktrace --console=plain 2>&1 | tee ../build.log
+
+      - name: Prepare APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk dsh-pocket-arm64.apk
+          sha256sum dsh-pocket-arm64.apk > dsh-pocket-arm64.apk.sha256
+          ls -lh dsh-pocket-arm64.apk
+          cat dsh-pocket-arm64.apk.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-pocket-arm64
+          path: |
+            dsh-pocket-arm64.apk
+            dsh-pocket-arm64.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish rolling build
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: DSH Pocket · latest build
+          prerelease: true
+          make_latest: false
+          files: |
+            dsh-pocket-arm64.apk
+            dsh-pocket-arm64.apk.sha256
+          body: |
+            ## DSH Pocket · 自动构建
+
+            - 架构：`arm64-v8a`
+            - 系统：Android 10（API 29）及以上
+            - 首次启动会解压运行环境，然后在控制台里安装 DSH（需要联网）
+            - DSH 版本独立于 APK，可在控制台内更新/回滚
+
+            APK 使用仓库内的公开测试签名（仅用于侧载），下载后请核对 SHA256。
+            提交：`${{ github.sha }}`
+
+      - name: Publish versioned release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dsh-pocket-arm64.apk
+            dsh-pocket-arm64.apk.sha256
+          body: |
+            ## DSH Pocket ${{ github.ref_name }}
+
+            - 架构：`arm64-v8a`
+            - 系统：Android 10（API 29）及以上
+            - 首次启动解压运行环境后，在控制台安装 DSH
+            - DSH 版本独立升级，不需要重装 APK
+
+            APK 使用仓库内的公开测试签名（仅用于侧载），下载后请核对 SHA256。
+
+      - name: Report build failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo '```'
+            tail -n 160 build.log 2>/dev/null || echo "build.log not created"
+            echo '```'
+          } > /tmp/ci-report.md
+          gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "CI failure #$GITHUB_RUN_NUMBER" \
+            --body-file /tmp/ci-report.md || true
