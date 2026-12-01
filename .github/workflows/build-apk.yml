@@ -49,10 +49,14 @@ jobs:
           key: rootfs-24.04.5-node24.22.1-${{ hashFiles('scripts/build-rootfs.sh') }}
 
       - name: Fetch PRoot binaries
-        run: bash scripts/fetch-proot.sh
+        run: |
+          set -o pipefail
+          bash scripts/fetch-proot.sh 2>&1 | tee proot.log
 
       - name: Build Ubuntu rootfs
-        run: bash scripts/build-rootfs.sh android/app/src/main/assets/rootfs.tar.gz
+        run: |
+          set -o pipefail
+          bash -x scripts/build-rootfs.sh android/app/src/main/assets/rootfs.tar.gz 2>&1 | tee rootfs.log
 
       - name: Assemble signing keystore
         run: |
@@ -134,7 +138,10 @@ jobs:
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo
             echo '```'
-            tail -n 160 build.log 2>/dev/null || echo "build.log not created"
+            echo "--- rootfs.log ---"
+            tail -n 100 rootfs.log 2>/dev/null || echo "rootfs.log not created"
+            echo "--- build.log ---"
+            tail -n 100 build.log 2>/dev/null || echo "build.log not created"
             echo '```'
           } > /tmp/ci-report.md
           gh issue create \
