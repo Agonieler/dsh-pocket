@@ -56,7 +56,7 @@ jobs:
       - name: Build Ubuntu rootfs
         run: |
           set -o pipefail
-          bash -x scripts/build-rootfs.sh android/app/src/main/assets/rootfs.tar.gz 2>&1 | tee rootfs.log
+          bash -x scripts/build-rootfs.sh android/app/src/main/assets/rootfs.bin 2>&1 | tee rootfs.log
 
       - name: Assemble signing keystore
         run: |
