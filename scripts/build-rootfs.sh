@@ -36,13 +36,15 @@ ROOT="${TMP_DIR}/rootfs"
 MOUNTED=0
 
 cleanup() {
+  set +e
   if [ "$MOUNTED" -eq 1 ]; then
     $SUDO umount -lf "$ROOT/proc" 2>/dev/null || true
     $SUDO umount -lf "$ROOT/dev" 2>/dev/null || true
   fi
-  rm -rf "$TMP_DIR"
+  $SUDO rm -rf "$TMP_DIR" 2>/dev/null || true
 }
 trap cleanup EXIT
+trap 'echo "ROOTFS FAILED: line $LINENO (exit $?)" >&2' ERR
 
 echo "==> Downloading Ubuntu Base ${UBUNTU_VERSION} (arm64)"
 curl -fL --retry 3 --retry-delay 2 -o "$TMP_DIR/ubuntu.tar.gz" "$UBUNTU_URL"
