@@ -33,18 +33,65 @@ fi
 
 TMP_DIR="$(mktemp -d)"
 ROOT="${TMP_DIR}/rootfs"
-MOUNTED=0
 
 cleanup() {
   set +e
-  if [ "$MOUNTED" -eq 1 ]; then
-    $SUDO umount -lf "$ROOT/proc" 2>/dev/null || true
-    $SUDO umount -lf "$ROOT/dev" 2>/dev/null || true
-  fi
   $SUDO rm -rf "$TMP_DIR" 2>/dev/null || true
 }
 trap cleanup EXIT
 trap 'echo "ROOTFS FAILED: line $LINENO (exit $?)" >&2' ERR
+
+cat > "$TMP_DIR/apt.sh" <<'EOS'
+#!/bin/bash
+set -e
+export DEBIAN_FRONTEND=noninteractive
+export TZ=Asia/Shanghai
+apt-get update
+apt-get install -y --no-install-recommends \
+  ca-certificates curl git python3 ripgrep less procps unzip xz-utils tzdata
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+EOS
+chmod +x "$TMP_DIR/apt.sh"
+
+install_packages () {
+  local host_arch
+  host_arch="$(uname -m)"
+  if [ "$host_arch" = "aarch64" ] || [ "$host_arch" = "arm64" ]; then
+    echo "==> Native arm64 host: chrooting directly"
+    $SUDO cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+    $SUDO cp "$TMP_DIR/apt.sh" "$ROOT/root/apt.sh"
+    $SUDO chroot "$ROOT" /bin/bash /root/apt.sh
+    $SUDO rm -f "$ROOT/root/apt.sh"
+    return
+  fi
+
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    echo "==> Building packages in an arm64 Docker container"
+    docker run --rm --platform linux/arm64 \
+      -v "$ROOT":/rootfs \
+      -v "$TMP_DIR/apt.sh":/build-apt.sh:ro \
+      -v /dev:/rootfs/dev \
+      ubuntu:24.04 \
+      bash -c 'cp /etc/resolv.conf /rootfs/etc/resolv.conf; cp /build-apt.sh /rootfs/root/apt.sh; chroot /rootfs /bin/bash /root/apt.sh; rm -f /rootfs/root/apt.sh'
+    return
+  fi
+
+  echo "==> Docker unavailable; falling back to host qemu-user-static"
+  if [ ! -x /usr/bin/qemu-aarch64-static ]; then
+    $SUDO apt-get update -qq
+    $SUDO apt-get install -y -qq qemu-user-static binfmt-support || {
+      $SUDO add-apt-repository -y universe || true
+      $SUDO apt-get update -qq
+      $SUDO apt-get install -y -qq qemu-user-static binfmt-support
+    }
+  fi
+  $SUDO update-binfmts --enable qemu-aarch64 2>/dev/null || true
+  $SUDO cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+  $SUDO cp "$TMP_DIR/apt.sh" "$ROOT/root/apt.sh"
+  $SUDO chroot "$ROOT" /bin/bash /root/apt.sh
+  $SUDO rm -f "$ROOT/root/apt.sh"
+}
 
 echo "==> Downloading Ubuntu Base ${UBUNTU_VERSION} (arm64)"
 curl -fL --retry 3 --retry-delay 2 -o "$TMP_DIR/ubuntu.tar.gz" "$UBUNTU_URL"
@@ -53,30 +100,8 @@ echo "${UBUNTU_SHA256}  ${TMP_DIR}/ubuntu.tar.gz" | sha256sum -c -
 mkdir -p "$ROOT"
 $SUDO tar -xzf "$TMP_DIR/ubuntu.tar.gz" -C "$ROOT"
 
-echo "==> Installing guest packages (qemu-user-static)"
-if [ ! -x /usr/bin/qemu-aarch64-static ]; then
-  $SUDO apt-get update -qq
-  $SUDO apt-get install -y -qq qemu-user-static binfmt-support
-fi
-$SUDO cp /usr/bin/qemu-aarch64-static "$ROOT/usr/bin/qemu-aarch64-static"
-$SUDO update-binfmts --enable qemu-aarch64 2>/dev/null || true
-$SUDO cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
-
-$SUDO mount -t proc proc "$ROOT/proc"
-$SUDO mount --bind /dev "$ROOT/dev"
-MOUNTED=1
-
 echo "==> Installing Ubuntu packages inside the arm64 rootfs"
-$SUDO chroot "$ROOT" /bin/bash -c '
-  set -e
-  export DEBIAN_FRONTEND=noninteractive
-  export TZ=Asia/Shanghai
-  apt-get update
-  apt-get install -y --no-install-recommends \
-    ca-certificates curl git python3 ripgrep less procps unzip xz-utils tzdata
-  apt-get clean
-  rm -rf /var/lib/apt/lists/*
-'
+install_packages
 
 echo "==> Installing Node.js ${NODE_VERSION} (arm64)"
 curl -fL --retry 3 --retry-delay 2 -o "$TMP_DIR/node.tar.gz" "$NODE_URL"
@@ -138,14 +163,9 @@ nameserver 8.8.8.8
 options timeout:2 attempts:2
 EOF
 
-# The build-only emulator must not leak into the runtime image.
-$SUDO rm -f "$ROOT/usr/bin/qemu-aarch64-static"
+# Build-only artifacts must not leak into the runtime image.
+$SUDO rm -f "$ROOT/usr/bin/qemu-aarch64-static" "$ROOT/root/apt.sh"
 $SUDO rm -rf "$ROOT/var/cache/apt/archives" "$ROOT/var/lib/apt/lists" "$ROOT/tmp/"*
-
-echo "==> Unmounting and packing"
-$SUDO umount -lf "$ROOT/proc" 2>/dev/null || true
-$SUDO umount -lf "$ROOT/dev" 2>/dev/null || true
-MOUNTED=0
 
 mkdir -p "$(dirname "$OUT")" "$CACHE_DIR"
 $SUDO tar -czf "$OUT" -C "$ROOT" .
